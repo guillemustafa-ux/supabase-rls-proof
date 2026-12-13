@@ -22,7 +22,7 @@ the suite tested the policy without them.
 ```
 npx supabase start   # local stack (Docker)
 npm ci
-npm test             # baseline: 17 tests, all green
+npm test             # baseline: 36 tests, all green
 npm run footgun 02-org-from-user-metadata   # break it on purpose: suite goes red
 ```
 
@@ -160,12 +160,27 @@ whose UPDATE reads no column of `projects` but still has a `WHERE` (a
 and `WITH CHECK` is the only wall. The suite now tests the policy on its
 own, where `WITH CHECK` is already the only wall.
 
+## Free self-check for your own project
+
+[`self-check/rls-self-check.sql`](self-check/rls-self-check.sql) is a single
+read-only `SELECT` you paste into your own Supabase SQL Editor. It reads only
+the schema's shape from the system catalog (RLS switches, policies, grants,
+views, functions), never a row, and lists seven risky shapes, each with a
+plain-English reason and whether Supabase's Security Advisor already flags
+it. Several of them the Advisor does not flag: an UPDATE policy whose
+`WITH CHECK` skips a column its `USING` checks, `SELECT` or `INSERT` policies
+that only check "signed in", and `user_metadata` read through `auth.users`
+or a helper function. It is a shape check, not proof: findings are worth
+testing, and an empty result is not a pass. `tests/self-check.test.ts` pins it
+against every footgun above. Details and limits:
+[`self-check/README.md`](self-check/README.md).
+
 ## CI
 
 Two jobs, and both have to hold:
 
 - **`baseline: suite must pass`** — spins up the Supabase stack in the
-  runner and runs the 17 tests.
+  runner and runs the whole suite.
 - **`footgun NN: suite must fail`** — a 5-way matrix. Each leg applies one
   footgun and fails the build if the suite *stays green* or if any of the
   documented tests still passes.
@@ -178,8 +193,9 @@ catch".
 
 ```
 supabase/migrations/   the baseline schema + RLS (one migration, commented)
-tests/                 tenant-isolation.test.ts, catalog.test.ts
+tests/                 tenant-isolation.test.ts, catalog.test.ts, self-check.test.ts
 footguns/              five .sql footguns + manifest.json
+self-check/            the free read-only RLS self-check + its README
 scripts/footgun.mjs    reset -> apply footgun -> run suite -> verify it bit
 .github/workflows/     baseline-green + footgun-matrix-red
 ```
