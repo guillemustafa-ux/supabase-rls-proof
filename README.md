@@ -50,8 +50,16 @@ is a verdict about the cases tested, nothing more. Anything outside the
 listed scope (Storage policies, Realtime, Edge Functions, application logic)
 is not covered unless the report says so.
 
-It runs against a local or staging copy built from your schema and
-migrations, so no production credentials are involved.
+It runs against a staging copy of your project: a separate Supabase project
+that you create from your schema and migrations. The tests connect to that
+copy with its own API keys (anon and service_role) and its database
+connection string, which give full access to that copy but not to
+production. They create their own test users and rows there and remove them
+when the run ends. This test never needs production keys or production
+data, and none of your code runs on my machine. The verdict describes that
+copy, so it holds for production only if production matches those
+migrations. When the work is done you can delete the copy, which also makes
+those keys useless.
 
 ## The schema
 
