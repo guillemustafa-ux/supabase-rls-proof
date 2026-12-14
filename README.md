@@ -50,16 +50,17 @@ is a verdict about the cases tested, nothing more. Anything outside the
 listed scope (Storage policies, Realtime, Edge Functions, application logic)
 is not covered unless the report says so.
 
-It runs against a staging copy of your project: a separate Supabase project
-that you create from your schema and migrations. The tests connect to that
-copy with its own API keys (anon and service_role) and its database
-connection string, which give full access to that copy but not to
-production. They create their own test users and rows there and remove them
-when the run ends. This test never needs production keys or production
-data, and none of your code runs on my machine. The verdict describes that
-copy, so it holds for production only if production matches those
-migrations. When the work is done you can delete the copy, which also makes
-those keys useless.
+It runs against a throwaway copy, never against your project. You send your
+`supabase/migrations` folder or a schema-only dump (no rows). I apply it to a
+separate Supabase project in my own account, so your SQL runs on Supabase's
+servers, not on my machine. The tests connect to that copy with its own API
+keys (anon and service_role) and its database connection string, create
+their own test users and rows there, and remove them when the run ends. This
+test never needs your keys, access to your project or your data. The verdict
+describes that copy, so it holds for production only if production matches
+the files you sent (a migrations folder misses any change made only in the
+dashboard). When the work is done I delete the copy and my copies of your
+files.
 
 ## The schema
 
