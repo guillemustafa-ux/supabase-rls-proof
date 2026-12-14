@@ -122,7 +122,9 @@ project's Dashboard may run a different splinter version than that commit.
   downgrades C06/C07 to info, even an MFA check or one for another role.
 - **Only the schemas you list** in `exposed_schemas`. Objects owned by
   extensions are skipped. Policies on `storage.objects` (Storage buckets) are
-  not checked.
+  not checked. If you add a schema that splinter excludes (`auth`, `storage`,
+  `realtime`, `graphql_public`, `vault`, `extensions`, ...), `advisor_overlap`
+  can say `yes` where the Advisor reports nothing.
 - **Postgres 15 or later**, for `security_invoker` on views (every current
   Supabase project).
 - **Not flagged on purpose:** a permissive policy with no `USING` (or an
