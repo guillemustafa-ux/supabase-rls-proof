@@ -1,5 +1,11 @@
 # supabase-rls-proof
 
+[![ci](https://github.com/guillemustafa-ux/supabase-rls-proof/actions/workflows/ci.yml/badge.svg)](https://github.com/guillemustafa-ux/supabase-rls-proof/actions/workflows/ci.yml)
+![Supabase](https://img.shields.io/badge/Supabase-RLS-3ECF8E?logo=supabase&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![Vitest](https://img.shields.io/badge/tests-Vitest-6E9F18?logo=vitest&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+
 **A green RLS test suite proves nothing until you have watched it go red.**
 
 This repo is a multi-tenant Supabase schema with hand-written Row Level
@@ -23,6 +29,29 @@ npm run footgun 02-org-from-user-metadata   # break it on purpose: suite goes re
 No `.env` to configure — the tests read local credentials from
 `supabase status` themselves. Nothing here is a secret: local development
 keys only.
+
+## What this becomes on your project: a tenant isolation test with a verdict
+
+This repo is the method, public and runnable. Applied to your own Supabase
+schema, the same approach produces a **tenant isolation test of your RLS**
+that ends in one of two verdicts:
+
+| Verdict | Meaning |
+|---------|---------|
+| **PASS** | Within the scope tested, no cross-tenant read or write was possible using real authenticated user tokens. The report lists exactly which tables, views, RPCs and roles were in scope. |
+| **HOLD** | At least one cross-tenant read or write succeeded, or a structural check failed. The report names the failing test, the SQL to reproduce it and the fix to apply, then the same test is re-run. |
+
+What the test covers: the SELECT / INSERT / UPDATE / DELETE paths of each
+tenant-scoped table, the anon key, forged `user_metadata` claims, views and
+RPCs, and the structural catalog checks listed below.
+
+What a PASS is not: a security audit, a penetration test or a guarantee. It
+is a verdict about the cases tested, nothing more. Anything outside the
+listed scope (Storage policies, Realtime, Edge Functions, application logic)
+is not covered unless the report says so.
+
+It runs against a local or staging copy built from your schema and
+migrations, so no production credentials are involved.
 
 ## The schema
 
