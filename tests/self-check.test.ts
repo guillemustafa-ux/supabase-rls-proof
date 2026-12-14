@@ -79,6 +79,19 @@ const inline: Array<[string, string, Expected[]]> = [
     [{ check_id: 'C06_policy_using_allows_every_row', severity: 'high', object: 'public.projects', advisor: 'yes' }],
   ],
   [
+    'C06: UPDATE USING (true) on a partitioned table, which the Advisor does not flag',
+    `create table public.events (id uuid not null, org_id uuid not null) partition by list (org_id);
+     alter table public.events enable row level security;
+     create policy "c06" on public.events for update to authenticated using (true)`,
+    [{ check_id: 'C06_policy_using_allows_every_row', severity: 'high', object: 'public.events', advisor: 'no' }],
+  ],
+  [
+    'C05: WITH CHECK (true), which the Advisor flags as always true',
+    `create policy "c05" on public.projects for update to authenticated
+       using (public.is_org_member(org_id)) with check (true)`,
+    [{ check_id: 'C05_update_check_skips_columns', severity: 'medium', object: 'public.projects', advisor: 'yes' }],
+  ],
+  [
     'C06: a RESTRICTIVE tenant policy on the same table downgrades it to info',
     `create policy "c06" on public.projects for select to authenticated using (true);
      create policy "tenant" on public.projects as restrictive for select to authenticated using (public.is_org_member(org_id))`,

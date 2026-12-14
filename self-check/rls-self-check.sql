@@ -68,6 +68,7 @@ policies as (
   select
     t.oid as table_oid,
     t.object,
+    t.relkind,
     t.relrowsecurity,
     p.oid as policy_oid,
     p.polname,
@@ -104,16 +105,31 @@ policies as (
 
 policy_shapes as (
   select
-    p.*,
-    lower(regexp_replace(coalesce(p.using_expr, ''), '[\s()]', '', 'g')) ~ e.pattern as using_trivial,
-    lower(regexp_replace(coalesce(p.check_expr, ''), '[\s()]', '', 'g')) ~ e.pattern as check_trivial,
-    -- splinter 0024's own normalization, used only to compute advisor_overlap
-    replace(replace(replace(lower(coalesce(p.using_expr, '')), ' ', ''), e'\n', ''), e'\t', '')
-      in ('true', '(true)', '1=1', '(1=1)') as using_literal_true,
-    replace(replace(replace(lower(coalesce(p.check_expr, '')), ' ', ''), e'\n', ''), e'\t', '')
-      in ('true', '(true)', '1=1', '(1=1)') as check_literal_true
-  from policies p
-  cross join trivial_expression e
+    s.*,
+    -- Whether splinter 0024 flags this policy at all, with that lint's own
+    -- conditions: regular tables with RLS on, permissive, for anon,
+    -- authenticated or public, and a literal true in USING (UPDATE, DELETE,
+    -- ALL) or in WITH CHECK (any command), or a missing WITH CHECK that lets
+    -- every write through. Used only to compute advisor_overlap.
+    s.relkind = 'r' and s.relrowsecurity and s.polpermissive and s.applies_to_api and (
+      (s.cmd in ('UPDATE', 'DELETE', 'ALL') and (s.using_literal_true or s.using_expr is null))
+      or s.check_literal_true
+      or (s.check_expr is null and s.cmd = 'INSERT')
+      or (s.check_expr is null and s.cmd in ('UPDATE', 'ALL') and s.using_literal_true)
+    ) as flagged_by_0024
+  from (
+    select
+      p.*,
+      lower(regexp_replace(coalesce(p.using_expr, ''), '[\s()]', '', 'g')) ~ e.pattern as using_trivial,
+      lower(regexp_replace(coalesce(p.check_expr, ''), '[\s()]', '', 'g')) ~ e.pattern as check_trivial,
+      -- splinter 0024's own normalization
+      replace(replace(replace(lower(coalesce(p.using_expr, '')), ' ', ''), e'\n', ''), e'\t', '')
+        in ('true', '(true)', '1=1', '(1=1)') as using_literal_true,
+      replace(replace(replace(lower(coalesce(p.check_expr, '')), ' ', ''), e'\n', ''), e'\t', '')
+        in ('true', '(true)', '1=1', '(1=1)') as check_literal_true
+    from policies p
+    cross join trivial_expression e
+  ) s
 ),
 
 -- Policies that read user_metadata directly, or call a function that does.
@@ -150,7 +166,7 @@ update_policies as (
         and not p.check_expr ~ w.word
       order by a.attnum
     ) as unchecked_columns
-  from policies p
+  from policy_shapes p
   where p.cmd in ('UPDATE', 'ALL') and p.applies_to_api
     and p.using_expr is not null and p.check_expr is not null
 ),
@@ -192,7 +208,7 @@ findings (check_id, severity, object, detail, why, advisor_overlap) as (
          else 'RLS is disabled; anon and authenticated hold no table privileges today' end,
     case when t.api_grants <> ''
          then 'Row Level Security is off, so whoever can call your API uses these privileges on every row of this table.'
-         else 'Row Level Security is off; nothing reaches it through the API today, but one GRANT would expose every row.' end,
+         else 'Row Level Security is off; no table-level grant exposes it through the API today (column-level grants are not checked), but one GRANT would expose every row.' end,
     coalesce('yes: ' || nullif(concat_ws(', ',
         case when t.relkind = 'r' and t.api_can_select then '0013_rls_disabled_in_public' end,
         case when t.relkind = 'r' and exists (select 1 from pg_catalog.pg_policy p where p.polrelid = t.oid)
@@ -257,10 +273,10 @@ findings (check_id, severity, object, detail, why, advisor_overlap) as (
       case when not f.pins_search_path then 'search_path not pinned' end,
       case when not f.reads_caller then 'body never reads auth.uid() or auth.jwt()' end),
     case when f.returns_data and not f.reads_caller
-           then 'Callers get the owner''s rights, skipping Row Level Security, and the function hands back data without checking who is asking.'
+           then 'Callers get the owner''s rights, skipping Row Level Security, and the body never reads the caller''s identity (auth.uid(), auth.jwt()); unless a helper it calls checks that, it returns data to anyone allowed to call it.'
          when f.returns_data or f.may_write or not f.pins_search_path
            then 'API users run this with the owner''s rights, skipping Row Level Security; test that it checks who is calling before it reads or changes anything.'
-         else 'Runs with the owner''s rights but returns one value and pins search_path, the usual safe helper pattern; confirm it only answers about the caller.' end,
+         else 'Runs with the owner''s rights, returns one value and pins search_path, like a typical helper; that alone does not make it safe, so confirm it only answers about the caller.' end,
     'yes: ' || concat_ws(', ',
       case when f.anon_can_call then '0028_anon_security_definer_function_executable' end,
       case when f.authenticated_can_call then '0029_authenticated_security_definer_function_executable' end,
@@ -279,7 +295,9 @@ findings (check_id, severity, object, detail, why, advisor_overlap) as (
       u.polname, u.cmd, u.roles, array_to_string(u.unchecked_columns, ', '),
       left(u.using_expr, 200), left(u.check_expr, 200)),
     'The rule checks a row before an edit but not after it, so a user may save new values in those columns, for example moving a row into another customer''s account.',
-    'no: no Advisor lint compares USING with WITH CHECK'
+    case when u.flagged_by_0024
+         then 'yes: 0024_rls_policy_always_true (for the literal true in WITH CHECK, not for the skipped column)'
+         else 'no: no Advisor lint compares USING with WITH CHECK' end
   from update_policies u
   where cardinality(u.unchecked_columns) > 0
 
@@ -295,9 +313,9 @@ findings (check_id, severity, object, detail, why, advisor_overlap) as (
     case when p.has_restrictive
          then 'This rule lets every caller through and only a RESTRICTIVE rule narrows it; confirm that rule scopes rows per customer.'
          else 'Everyone this rule covers (any signed-in user, or anyone for anon/public) can reach every row of the table, across all customers.' end,
-    case when p.cmd <> 'SELECT' and p.relrowsecurity and p.using_literal_true
+    case when p.flagged_by_0024
          then 'yes: 0024_rls_policy_always_true'
-         else 'no: 0024 skips SELECT policies and sign-in-only checks' end
+         else 'no: 0024 skips SELECT policies, sign-in-only checks and partitioned tables' end
   from policy_shapes p
   where p.polpermissive and p.applies_to_api and p.cmd <> 'INSERT' and p.using_trivial
 
@@ -314,10 +332,9 @@ findings (check_id, severity, object, detail, why, advisor_overlap) as (
     case when p.has_restrictive
          then 'This rule accepts any new row and only a RESTRICTIVE rule narrows it; confirm that rule stops rows for other customers.'
          else 'Everyone this rule covers can add rows with any values, including rows stamped with another customer''s id.' end,
-    case when p.relrowsecurity
-              and (p.check_literal_true or (p.check_expr is null and p.cmd = 'ALL' and p.using_literal_true))
+    case when p.flagged_by_0024
          then 'yes: 0024_rls_policy_always_true'
-         else 'no: 0024 only matches a literal true or 1=1' end
+         else 'no: 0024 only matches a literal true or 1=1, on regular tables' end
   from policy_shapes p
   where p.polpermissive and p.applies_to_api and p.cmd in ('INSERT', 'ALL')
     and (p.check_trivial or (p.check_expr is null and p.cmd = 'ALL' and p.using_trivial))

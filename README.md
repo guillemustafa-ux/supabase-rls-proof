@@ -22,7 +22,7 @@ the suite tested the policy without them.
 ```
 npx supabase start   # local stack (Docker)
 npm ci
-npm test             # baseline: 36 tests, all green
+npm test             # baseline: 38 tests, all green
 npm run footgun 02-org-from-user-metadata   # break it on purpose: suite goes red
 ```
 
