@@ -22,7 +22,7 @@ the suite tested the policy without them.
 ```
 npx supabase start   # local stack (Docker)
 npm ci
-npm test             # baseline: 38 tests, all green
+npm test             # baseline: 42 tests, all green
 npm run footgun 02-org-from-user-metadata   # break it on purpose: suite goes red
 ```
 
@@ -40,6 +40,12 @@ that ends in one of two verdicts:
 |---------|---------|
 | **PASS** | Within the scope tested, no cross-tenant read or write was possible using real authenticated user tokens. The report lists exactly which tables, views, RPCs and roles were in scope. |
 | **HOLD** | At least one cross-tenant read or write succeeded, or a structural check failed. The report names the failing test, the SQL to reproduce it and the fix to apply, then the same test is re-run. |
+
+What the report looks like: [`SAMPLE_REPORT.md`](SAMPLE_REPORT.md) is the
+format, written up for this repo's five footguns. Each finding has a CVSS
+3.1 score, the OWASP ASVS 5.0.0 requirement it breaks, the failing tests as
+evidence, the fix and the retest. `tests/sample-report.test.ts` ties it to
+the footgun manifest and recomputes every score from its vector.
 
 What the test covers: the SELECT / INSERT / UPDATE / DELETE paths of each
 tenant-scoped table, the anon key, forged `user_metadata` claims, views and
@@ -194,8 +200,10 @@ catch".
 
 ```
 supabase/migrations/   the baseline schema + RLS (one migration, commented)
-tests/                 tenant-isolation.test.ts, catalog.test.ts, self-check.test.ts
+tests/                 tenant-isolation.test.ts, catalog.test.ts, self-check.test.ts,
+                       sample-report.test.ts
 footguns/              five .sql footguns + manifest.json
+SAMPLE_REPORT.md       the report format, written up for the five footguns
 self-check/            the free read-only RLS self-check + its README
 scripts/footgun.mjs    reset -> apply footgun -> run suite -> verify it bit
 .github/workflows/     baseline-green + footgun-matrix-red
