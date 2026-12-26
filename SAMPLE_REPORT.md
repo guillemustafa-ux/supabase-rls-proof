@@ -16,7 +16,7 @@
 | How it was tested | Two real users signed in with email and password, so every request carries a real `authenticated` JWT; the anon key; one SQL-level check run as `authenticated` with a user's claims; structural checks on the Postgres catalog |
 | Where it ran | A local Supabase stack in GitHub Actions. On a client engagement, a throwaway Supabase project built from the client's migrations, never their own project |
 | Verdict, vulnerable versions | **HOLD**: each footgun lets at least one cross-tenant read or write through, or fails a structural check |
-| Verdict, after the fixes | **PASS** within the scope below: the 14 isolation tests and 3 catalog checks are green (38 of 38 in the whole suite; the other 21 pin the free self-check), CI run [51244897766](https://github.com/guillemustafa-ux/supabase-rls-proof/actions/runs/51244897766) on commit `d137a32` |
+| Verdict, after the fixes | **PASS** within the scope below: the 14 isolation tests and 3 catalog checks are green (42 of 42 in the whole suite; the other 25 pin the free self-check and this report), CI run [51250711807](https://github.com/guillemustafa-ux/supabase-rls-proof/actions/runs/51250711807) on commit `d958764` |
 
 ## Findings
 
