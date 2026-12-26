@@ -127,9 +127,9 @@ baseline is restored afterwards.
 
 | Footgun | What it re-creates | Caught by |
 |---------|--------------------|-----------|
-| `01-rls-disabled` | RLS never enabled (or disabled while debugging, and shipped) | #2, #11, #15 |
-| `02-org-from-user-metadata` | Policy trusts `org_id` from `user_metadata`, which the end user can edit via `auth.updateUser()` | #10 |
-| `03-view-without-security-invoker` | View recreated without `security_invoker` — runs as owner, bypasses RLS | #13, #16 |
+| `01-rls-disabled` | RLS never enabled (or disabled while debugging, and shipped) | #2, #3, #4, #5, #8, #11, #15 |
+| `02-org-from-user-metadata` | Policy trusts `org_id` from `user_metadata`, which the end user can edit via `auth.updateUser()` | #10, #14 |
+| `03-view-without-security-invoker` | View recreated without `security_invoker` — runs as owner, bypasses RLS | #11, #13, #16 |
 | `04-security-definer-leak` | RPC flipped to `SECURITY DEFINER` "to fix a permissions error": no access check, no pinned `search_path` | #14, #17 |
 | `05-update-ownership-only-check` | UPDATE policy whose `WITH CHECK` validates *ownership* ("the row is still mine") instead of the tenant column — a row can be moved into another org | #7 |
 

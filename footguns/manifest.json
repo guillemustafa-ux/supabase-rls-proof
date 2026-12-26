@@ -3,6 +3,10 @@
     "description": "RLS disabled on public.projects (the classic \"we'll enable it later\")",
     "expectedFailures": [
       "select: alice sees org A's projects and nothing from org B",
+      "select: bob sees org B's projects and nothing from org A",
+      "insert: alice cannot create a project in org B",
+      "update: alice cannot touch bob's project (0 rows affected, data intact)",
+      "delete: alice cannot delete bob's project",
       "anon: the anon key reads zero rows from every table and view",
       "every table in public has RLS enabled"
     ]
@@ -10,13 +14,15 @@
   "02-org-from-user-metadata": {
     "description": "SELECT policy trusts org_id from user-editable user_metadata",
     "expectedFailures": [
-      "user_metadata: forging org_id = org B in her own metadata grants alice nothing"
+      "user_metadata: forging org_id = org B in her own metadata grants alice nothing",
+      "rpc: get_org_projects(org B) returns nothing for alice"
     ]
   },
   "03-view-without-security-invoker": {
     "description": "View recreated without security_invoker (runs as owner, bypasses RLS)",
     "expectedFailures": [
       "view: project_overview only returns the caller's tenant",
+      "anon: the anon key reads zero rows from every table and view",
       "every view in public is security_invoker"
     ]
   },
